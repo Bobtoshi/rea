@@ -1893,13 +1893,17 @@ public final class ReaGhidraBridge extends HeadlessScript {
             ));
             DecompilerCompleteness completeness = decompilerCompleteness(decompiled, results, value, false);
             int warningCount = completeness.observation().get("warning_count").getAsInt();
-            if (warningCount > 0)
-                limitations.add("Ghidra's decompiler reported " + warningCount +
-                    " warning(s) for this function; the pseudocode may not represent every instruction.");
-            int droppedBlockCount = completeness.observation().getAsJsonArray("dropped_blocks").size();
-            if (droppedBlockCount > 0)
-                limitations.add("Ghidra's decompiler removed " + droppedBlockCount +
-                    " block(s) it judged unreachable, so the pseudocode omits their code; the removed regions' ends are unknown.");
+            if (warningCount > 0) {
+                String entry = canonicalAddress(decompiled.getEntryPoint());
+                limitations.add(entry + ": Ghidra's decompiler reported " + warningCount +
+                    (warningCount == 1 ? " warning. " : " warnings. ") +
+                    "The pseudocode may omit instructions.");
+                int dropped = completeness.observation().getAsJsonArray("dropped_blocks").size();
+                if (dropped > 0)
+                    limitations.add(entry + ": Ghidra's decompiler removed " + dropped +
+                        (dropped == 1 ? " block it judged unreachable. The end is unknown."
+                                      : " blocks it judged unreachable. Their ends are unknown."));
+            }
             if (selection.has("undefined_function_entry"))
                 limitations.add(0, undefinedFunctionLimitation(selection));
             JsonObject result = functionObservation(

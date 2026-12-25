@@ -1092,6 +1092,28 @@ export async function verifyDecompilerRemovedBlock(client, format) {
       "Warning text in a string was reported as a warning",
       decoy.decompiler_completeness,
     );
+  for (const dossier of [removed, reachable, decoy]) {
+    const procedure = dossier.procedure.address;
+    const observation = await functionObservationCall(
+      client,
+      "procedure_pseudo_code",
+      { procedure },
+    );
+    const count = observed(dossier).warning_count;
+    const warnings = observation.limitations.filter((text) =>
+      text.startsWith(`${procedure}: Ghidra's decompiler reported `),
+    );
+    if (
+      observation.value !== dossier.pseudocode ||
+      warnings.length !== (count === 0 ? 0 : 1) ||
+      (count > 0 && !warnings[0].includes(`reported ${count} warning`))
+    )
+      fail("Pseudocode observation disagrees with dossier warning coverage", {
+        procedure,
+        count,
+        warnings,
+      });
+  }
   return {
     dropped_block: block,
     region_dropped_blocks: regionBlocks,
