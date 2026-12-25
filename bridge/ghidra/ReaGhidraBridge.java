@@ -1891,6 +1891,15 @@ public final class ReaGhidraBridge extends HeadlessScript {
                 decompiled,
                 currentProgram.getListing().getInstructions(decompiled.getBody(), true)
             ));
+            DecompilerCompleteness completeness = decompilerCompleteness(decompiled, results, value, false);
+            int warningCount = completeness.observation().get("warning_count").getAsInt();
+            if (warningCount > 0)
+                limitations.add("Ghidra's decompiler reported " + warningCount +
+                    " warning(s) for this function; the pseudocode may not represent every instruction.");
+            int droppedBlockCount = completeness.observation().getAsJsonArray("dropped_blocks").size();
+            if (droppedBlockCount > 0)
+                limitations.add("Ghidra's decompiler removed " + droppedBlockCount +
+                    " block(s) it judged unreachable, so the pseudocode omits their code; the removed regions' ends are unknown.");
             if (selection.has("undefined_function_entry"))
                 limitations.add(0, undefinedFunctionLimitation(selection));
             JsonObject result = functionObservation(
@@ -5491,7 +5500,7 @@ public final class ReaGhidraBridge extends HeadlessScript {
      * occurrence, so an identical decompiler warning is still counted.
      */
     private Map<Address, List<String>> callerAuthoredCommentTexts(Function function) throws Exception {
-        DecompileOptions options = decompiler.getOptions();
+        DecompileOptions options = decompileOptions(decompileMaxPayloadMiB);
         Listing listing = currentProgram.getListing();
         Map<Address, List<String>> authored = new HashMap<>();
         AddressIterator addresses = listing.getCommentAddressIterator(
@@ -5540,6 +5549,15 @@ public final class ReaGhidraBridge extends HeadlessScript {
         DecompileResults decompilation,
         String pseudocode
     ) throws Exception {
+        return decompilerCompleteness(function, decompilation, pseudocode, true);
+    }
+
+    private DecompilerCompleteness decompilerCompleteness(
+        Function function,
+        DecompileResults decompilation,
+        String pseudocode,
+        boolean includeListingBlocks
+    ) throws Exception {
         JsonObject result = new JsonObject();
         result.addProperty("provenance", "ghidra-decompiler-warning-observations");
         result.addProperty("disassembly_available", !function.getBody().isEmpty());
@@ -5582,7 +5600,7 @@ public final class ReaGhidraBridge extends HeadlessScript {
                 block.addProperty("reported_offset", reported);
                 block.addProperty("reason", "unreachable");
                 block.addProperty("warning_index", index);
-                if (start != null && function.getBody().contains(start)) {
+                if (includeListingBlocks && start != null && function.getBody().contains(start)) {
                     if (model == null) model = new BasicBlockModel(currentProgram, false);
                     CodeBlock listing = model.getFirstCodeBlockContaining(start, monitor);
                     if (listing != null) {
