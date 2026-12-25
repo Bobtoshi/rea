@@ -66,11 +66,24 @@ const nativeRows = (
   dossier: FunctionDossier,
   facet: Exclude<
     NativeFacetAnalysisView["facet"],
-    "procedure" | "pseudocode" | "native_api" | "value_flow_summary"
+    | "procedure"
+    | "pseudocode"
+    | "native_api"
+    | "decompiler_completeness"
+    | "value_flow_summary"
   >,
 ): readonly unknown[] | undefined => {
   const sourceFlow = dossier.native_value_flow;
   const flow = sourceFlow?.available ? sourceFlow : undefined;
+  if (facet === "decompiler_warnings")
+    return dossier.decompiler_completeness?.warnings.map(
+      (text, warning_index) => ({
+        warning_index,
+        text,
+      }),
+    );
+  if (facet === "decompiler_dropped_blocks")
+    return dossier.decompiler_completeness?.dropped_blocks;
   if (facet === "value_flow_operations") return flow?.operations;
   if (facet === "value_flow_def_use") return flow?.def_use;
   if (facet === "value_flow_effects") return flow?.effects;
@@ -261,23 +274,46 @@ export const projectNativeFunctionView = (
   if (
     view.facet === "procedure" ||
     view.facet === "native_api" ||
+    view.facet === "decompiler_completeness" ||
     view.facet === "value_flow_summary"
   ) {
     if (view.offset !== 0)
       return invalidAnalysisView("Singleton native facets require offset 0.");
     if (view.facet === "procedure") return facetPage(dossier.procedure);
+    if (view.facet === "decompiler_completeness") {
+      const completeness = dossier.decompiler_completeness;
+      return facetPage(
+        completeness === undefined
+          ? { available: false, reason: "not recorded" }
+          : {
+              status: completeness.status,
+              provenance: completeness.provenance,
+              warning_count: completeness.warning_count,
+              dropped_block_count: completeness.dropped_blocks.length,
+              diagnostic: completeness.diagnostic,
+              disassembly_available: completeness.disassembly_available,
+            },
+      );
+    }
     if (view.facet === "native_api")
       return facetPage(
         dossier.native_api ?? { available: false, reason: "not recorded" },
       );
     return facetPage(valueFlowStatus(flow));
   }
-  if (view.facet === "pseudocode")
+  if (view.facet === "pseudocode") {
+    const dropped = dossier.decompiler_completeness?.dropped_blocks.length ?? 0;
+    if (dropped > 0)
+      common.unknowns = uniqueSorted([
+        ...common.unknowns,
+        `pseudocode omits ${String(dropped)} block(s) the decompiler removed as unreachable; see decompiler_dropped_blocks`,
+      ]);
     return byteBoundedTextItemView(dossier.pseudocode, {
       kind: "native" as const,
       view,
       ...common,
     });
+  }
   const rows = nativeRows(dossier, view.facet);
   if (rows === undefined)
     return facetPage({

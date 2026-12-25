@@ -2052,6 +2052,11 @@ for Ghidra and architecture fixture checks. The
 record positive coverage separately from permission-denial checks. Check each
 lane's recorded host before applying its results to another platform.
 
+The `verify:ghidra:aarch64-jump-table` lane also checks that blocks the
+decompiler removes as unreachable appear in
+`decompiler_completeness.dropped_blocks` with a separately derived containing
+`listing_block`, including a removed region spanning multiple listing blocks.
+
 Signature inspection requests the selected architecture explicitly for identity,
 hashes, designated requirements, entitlements and runtime flags. For universal
 inputs, other slices receive signing-state probes; their detailed metadata is
